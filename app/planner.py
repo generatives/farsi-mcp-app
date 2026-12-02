@@ -148,10 +148,12 @@ class Planner:
 
     # ----- new material -----
 
-    def new_material(self, now: datetime) -> NewMaterial:
+    def new_material(self, now: datetime, uncapped: bool = False) -> NewMaterial:
+        """Today's new items. With uncapped, ignore the gate and the daily limits and return
+        everything that could come next, in the order it would come (for get_scheduler_status)."""
         plan = NewMaterial()
         gate = self.learner.gate(now)
-        if not gate.open:
+        if not gate.open and not uncapped:
             return plan
         L, cur = self.learner, self.cur
 
@@ -188,7 +190,7 @@ class Planner:
             i for i in L.new_today(now)
             if cur.item(i).kind in ("word", "phrase") and not (first_day and i in self._day_one_phrases())
         ]
-        remaining = max(0, cap - len(already))
+        remaining = len(cur.words) + len(cur.phrases) if uncapped else max(0, cap - len(already))
 
         others: list[str] = []
         open_fns = L.open_functions()
@@ -212,7 +214,7 @@ class Planner:
             for lane in lanes:
                 if lane:
                     order.append(lane.pop(0))
-        plan.new_items = order[: max(0, settings.NEW_ITEMS_PER_DAY - len(L.new_today(now)))]
+        plan.new_items = order if uncapped else order[: max(0, settings.NEW_ITEMS_PER_DAY - len(L.new_today(now)))]
         return plan
 
     def _day_one_phrases(self) -> set[str]:
