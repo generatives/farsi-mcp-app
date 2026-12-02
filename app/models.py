@@ -157,3 +157,117 @@ class ProgressResult(Strict):
     accuracy_last_50: float | None
     forecast_seconds_per_day: int
     new_material_allowed: bool
+
+
+# ----- progress data: get_items, get_history, get_scheduler_status -----
+
+
+class ItemInfo(Strict):
+    """Everything the server knows about one word, set phrase or grammar pattern."""
+
+    id: str
+    kind: Literal["word", "phrase", "grammar"]
+    name: str = Field(description="Persian with its English meaning, or a grammar pattern's label and name.")
+    unlocked: bool
+    state: State | None = Field(None, description="Absent while locked.")
+    first_seen: str | None = Field(None, description="Local date the item was introduced.")
+    attempts: int | None = None
+    lapses: int | None = Field(None, description="Times it was wrong after its first day.")
+    last_practised: str | None = Field(None, description="Local date and time.")
+    last_mode: str | None = None
+    last_outcome: str | None = None
+    remembered_now: float | None = Field(None, description="Memory model's chance (0 to 1) of recalling it right now.")
+    stability_days: float | None = Field(None, description="Days until recall would drop to 90% without practice.")
+    due: str | None = Field(None, description="Local date it's next due for review.")
+    to_move_up: str | None = Field(None, description="What it still needs to reach the next state.")
+    waiting_for: str | None = Field(None, description="For a locked item: why it isn't unlocked yet.")
+    queue_position: int | None = Field(None, description="For a locked item: its place in the unlock queue (1 = next).")
+
+
+class ItemsResult(Strict):
+    count: int
+    items: list[ItemInfo]
+
+
+class ItemResult(Strict):
+    id: str
+    name: str
+    outcome: Outcome
+
+
+class AttemptInfo(Strict):
+    at: str = Field(description="Local date and time.")
+    session_id: int
+    mode: Mode
+    sentence_fa: str
+    items: list[ItemResult]
+    function: str | None = None
+    error_note: str | None = None
+
+
+class SessionInfo(Strict):
+    id: int
+    started_at: str = Field(description="Local date and time.")
+    minutes: float = Field(description="From the session's start to its last attempt.")
+    attempts: int
+
+
+class HistoryResult(Strict):
+    since: str = Field(description="Local date the history starts on.")
+    sessions: list[SessionInfo]
+    attempts: list[AttemptInfo]
+
+
+class Condition(Strict):
+    name: str
+    passes: bool
+    value: float | None = Field(description="The current value; null when there isn't enough data yet.")
+    limit: float
+    note: str
+
+
+class DayForecast(Strict):
+    date: str
+    reviews_due: int = Field(description="Items due that day (today includes overdue ones).")
+    minutes: float = Field(description="Estimated practice time for those reviews.")
+
+
+class GrammarInfo(Strict):
+    name: str
+    stage: int
+    state: State | None = Field(None, description="Absent while locked.")
+    needs: list[str] = Field(description="Grammar patterns that must reach 'produces with help' first.")
+
+
+class StageInfo(Strict):
+    stage: int
+    open: bool
+    grammar: list[GrammarInfo]
+
+
+class FunctionInfo(Strict):
+    name: str
+    status: Literal["done", "open", "not yet"]
+    needs: list[str] = Field(description="Grammar patterns the function needs.")
+    mission: str
+    mission_ready: bool
+    done_on: str | None = None
+    checks_passed: int | None = None
+    next_check: str | None = None
+
+
+class SchedulerStatus(Strict):
+    now: str = Field(description="Learner's local date and time.")
+    stage: int
+    new_material_allowed: bool = Field(description="True when every unlock condition passes.")
+    conditions: list[Condition]
+    new_today: list[str]
+    still_allowed_today: list[str] = Field(description="New items the next session would introduce, in order.")
+    next_in_line: list[str] = Field(description="What would unlock after those, in order, once allowed.")
+    grammar_in_progress: list[str]
+    seconds_per_attempt: float
+    items_per_attempt: float
+    due_now: int
+    forecast: list[DayForecast]
+    stages: list[StageInfo]
+    functions: list[FunctionInfo]

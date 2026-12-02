@@ -17,7 +17,9 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 from app import curriculum, settings
 from app.db import Database
-from app.models import LogAttemptResult, Missed, Mode, ProgressResult, SkipResult, StartSessionResult
+from typing import Literal
+
+from app.models import HistoryResult, ItemsResult, LogAttemptResult, SchedulerStatus, Missed, Mode, ProgressResult, SkipResult, StartSessionResult
 from app.practice import Practice
 
 log = logging.getLogger("farsi")
@@ -49,7 +51,51 @@ bridge to it in a sentence ("Later that evening, at your aunt's…").
 - New items come back several times in a session on purpose (new_step says which time). Keep their \
 sentences especially short and simple. Keep your own talk brief; the learner should be speaking most of \
 the time.
-"""
+
+How progress works. Use these rules, with get_items, get_history and get_scheduler_status, to answer the \
+learner's questions about their progress, what unlocks next and what's holding them back. Explain in plain \
+language; never name grammar patterns to the learner unless they ask.
+- Items are words, set phrases and grammar patterns. An item is locked until the server introduces it. Each \
+introduced item has a state: introduced, recognizes, produces with help, produces freely. Results on the day \
+an item is introduced don't change its state. After that: introduced moves to recognizes with a correct hear \
+exercise and a cued exercise that isn't wrong, both on later days. Recognizes moves to produces with help \
+after correct speaking exercises (say, situation, respond or mission) on two different days, and produces \
+with help moves to produces freely the same way. A wrong answer drops an item one state and clears its \
+progress toward the next.
+- Reviews are scheduled by a memory model (FSRS) that aims for {retention:.0%} recall. Each review pushes an \
+item's next due date further out when it goes well and pulls it in when it doesn't. Due items are practised \
+most-at-risk first.
+- New items are allowed only while all of these hold: the reviews already scheduled for the next 7 days average \
+under {load_minutes:g} minutes a day ({load_share:.0%} of the {budget}-minute daily budget); at least \
+{floor:.0%} of the last {window} graded attempts weren't wrong (this applies once there are {min_attempts}; \
+an attempt counts by its worst item, ignoring items on their first day); and fewer than {per_day} new items \
+so far today. The day's count can be lower: it shrinks when the load is close to its limit, it's at most \
+{stage0_cap} until every starter (Stage 0) grammar \
+pattern reaches produces with help, and at most {grammar_cap} new words and \
+phrases on a day a new grammar pattern starts.
+- Grammar patterns come in stages. Stage 0 patterns start one a day, in order. A stage opens when every pattern \
+in the stage before reaches produces with help. After Stage 0, only one new grammar pattern is learned at a \
+time: the next waits until the current one reaches produces with help, and until the patterns it needs have \
+too. A word can't come in until the grammar pattern its part of speech needs is introduced.
+- New items are picked in this order: greeting and thanking phrases on day one, then set phrases and core words \
+of open functions, then words about food, family and travel, then the most common words first.
+- Functions are things to do in Persian, such as ordering food. A function opens when the first stage it \
+needs opens. Its mission (a role-play) is ready when its grammar patterns reach produces with help and its \
+set phrases and core words reach recognizes. Passing the mission marks the function done; it's checked again \
+after {checks} days.
+""".format(
+    retention=settings.TARGET_RETENTION,
+    load_minutes=settings.LOAD_SHARE * settings.BUDGET_MINUTES,
+    load_share=settings.LOAD_SHARE,
+    budget=settings.BUDGET_MINUTES,
+    floor=settings.ACCURACY_FLOOR,
+    window=settings.ACCURACY_WINDOW,
+    min_attempts=settings.ACCURACY_MIN_ATTEMPTS,
+    per_day=settings.NEW_ITEMS_PER_DAY,
+    stage0_cap=settings.MAX_NEW_PER_DAY_STAGE_0,
+    grammar_cap=settings.MAX_NEW_ON_GRAMMAR_DAY,
+    checks=", ".join(map(str, settings.MISSION_CHECK_DAYS[:-1])) + f" and {settings.MISSION_CHECK_DAYS[-1]}",
+)
 
 RUBRIC = """\
 Log one attempt after every exercise. This is how the server learns what the learner knows, so grade the \
@@ -138,6 +184,45 @@ def log_attempt(
 def get_progress() -> ProgressResult:
     with _lock:
         return practice().get_progress()
+
+
+@mcp.tool(
+    description=(
+        "Every word, set phrase and grammar pattern, with what the server knows about it: state, attempts, "
+        "lapses, last result, how likely it is to be remembered now, when it's due, and what it needs to move "
+        "up. Locked items say why they're locked and their place in the unlock queue. Filter by kind, or by "
+        "state (one of the four states, or \"locked\")."
+    )
+)
+def get_items(
+    kind: Literal["word", "phrase", "grammar"] | None = None,
+    state: Literal["introduced", "recognizes", "produces with help", "produces freely", "locked"] | None = None,
+) -> ItemsResult:
+    with _lock:
+        return practice().get_items(kind, state)
+
+
+@mcp.tool(
+    description=(
+        "The practice log for the last `days` days (default 14): every attempt with its exercise type, Persian "
+        "sentence, each item's result and the grading note, plus one line per session with its length."
+    )
+)
+def get_history(days: int = 14) -> HistoryResult:
+    with _lock:
+        return practice().get_history(days)
+
+
+@mcp.tool(
+    description=(
+        "Where the learner stands against the rules right now: each unlock condition with its current value and "
+        "limit, today's new items and what's next in line, grammar in progress, the reviews due each day for the "
+        "next 14 days with estimated minutes, the stages, and the functions with their missions."
+    )
+)
+def get_scheduler_status() -> SchedulerStatus:
+    with _lock:
+        return practice().get_scheduler_status()
 
 
 def build_app():

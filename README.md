@@ -19,6 +19,13 @@ rules); Claude turns each planned exercise into a natural spoken exchange and gr
 | `log_attempt` | Logs one graded exercise and returns the next one |
 | `skip_exercise` | Sets the current exercise aside without logging it and returns a different one |
 | `get_progress` | Items by level, functions open and done, accuracy |
+| `get_items` | Every word, set phrase and grammar pattern: state, attempts, lapses, how likely it is to be remembered now, due date, what it needs to move up, and for locked items why they're locked and their place in the unlock queue |
+| `get_history` | The attempt log for the last few days (14 by default), with each item's result and the grading note, plus one line per session |
+| `get_scheduler_status` | Where you stand against each unlock rule right now, today's new items and what's next in line, a 14-day review forecast, stages and functions |
+
+The last three expose raw data so Claude can answer any question about progress ("when will something new
+unlock?", "what's holding me back?"). The rules they're measured against are written out in the server
+instructions, which Claude reads at the start of every conversation.
 
 ## How a session runs
 
@@ -73,7 +80,7 @@ npx @modelcontextprotocol/inspector   # connect with transport "Streamable HTTP"
 ## Deploy
 
 `.github/workflows/deploy.yml` runs the tests, builds the image, pushes it to Artifact Registry, deploys it to
-the `farsi-mcp-app` Cloud Run service, and checks that the server lists its four tools.
+the `farsi-mcp-app` Cloud Run service, and checks that the server lists all its tools.
 
 - **On merge to main:** it runs by itself.
 - **Any other branch:** open **Actions → Deploy → Run workflow**, type the branch name in the box and run it. It

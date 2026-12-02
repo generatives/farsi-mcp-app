@@ -11,6 +11,9 @@ from app.curriculum import Curriculum
 from app.db import Database
 from app.engine import LEVEL_NAMES, OUTCOME_RANK, Learner
 from app.models import (
+    HistoryResult,
+    ItemsResult,
+    SchedulerStatus,
     FunctionProgress,
     Ignored,
     Logged,
@@ -24,6 +27,7 @@ from app.models import (
     StartSessionResult,
     Summary,
 )
+from app.insight import Insight
 from app.planner import LiveSession, Planner
 
 
@@ -40,6 +44,7 @@ class Practice:
         for review in db.reviews():
             self.learner.apply(review)
         self.planner = Planner(curriculum, self.learner)
+        self.insight = Insight(curriculum, db, self.learner, self.planner)
         self.session: LiveSession | None = None
 
     # ----- sessions -----
@@ -202,3 +207,14 @@ class Practice:
             forecast_seconds_per_day=gate.forecast_seconds,
             new_material_allowed=gate.open,
         )
+
+    # ----- progress data -----
+
+    def get_items(self, kind: str | None = None, state: str | None = None) -> ItemsResult:
+        return self.insight.items(self.clock(), kind, state)
+
+    def get_history(self, days: int = 14) -> HistoryResult:
+        return self.insight.history(self.clock(), max(1, min(days, 365)))
+
+    def get_scheduler_status(self) -> SchedulerStatus:
+        return self.insight.scheduler_status(self.clock())
